@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2인 귀여운 구체 - 최적화 버전</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        #ui { position: absolute; inset: 0; pointer-events: none; z-index: 100; }
+
+        #divider {
+            position: absolute; top: 0; left: 50%; width: 5px; height: 100%;
+            background: linear-gradient(#fbbf24, #f59e0b, #fbbf24);
+            transform: translateX(-50%);
+            box-shadow: 0 0 18px rgba(251,191,36,0.9);
+            z-index: 40; display: none;
+        }
+
+        #label-p1, #label-p2 {
+            position: absolute; top: 14px; color: #fff; font-weight: 700; font-size: 15px;
+            background: rgba(0,0,0,0.7); padding: 7px 16px; border-radius: 10px;
+            pointer-events: none; z-index: 50;
+        }
+        #label-p1 { left: 14px; border-left: 5px solid #60a5fa; }
+        #label-p2 { right: 14px; border-right: 5px solid #f472b6; display: none; }
+
+        #mode-select {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+            background: rgba(15,23,42,0.95); padding: 32px 40px; border-radius: 20px;
+            color: #fff; text-align: center; pointer-events: auto; z-index: 200;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.7); min-width: 360px;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        #mode-select h2 { margin: 0 0 8px; font-size: 24px; color: #7dd3fc; }
+        #mode-select .sub { color: #94a3b8; font-size: 13px; margin-bottom: 22px; }
+        #mode-select button {
+            display: block; width: 100%; padding: 16px; margin: 12px 0; border: none;
+            border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer;
+            transition: transform 0.15s, background 0.2s;
+        }
+        #mode-select button:hover { transform: scale(1.02); }
+        #mode-select button.local { background: linear-gradient(135deg,#3b82f6,#2563eb); color: #fff; }
+        #mode-select button.online { background: linear-gradient(135deg,#8b5cf6,#7c3aed); color: #fff; }
+        #mode-select .desc { font-size: 12px; color: #64748b; margin-top: 18px; line-height: 1.6; }
+
+        #online-panel {
+            position: absolute; top: 14px; right: 14px; background: rgba(15,23,42,0.92);
+            padding: 16px; border-radius: 14px; color: #fff; width: 270px;
+            pointer-events: auto; z-index: 150; display: none;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        #online-panel h3 { margin: 0 0 12px; font-size: 15px; color: #c4b5fd; }
+        #online-panel input {
+            width: 100%; padding: 10px 12px; margin: 6px 0; border: none; border-radius: 8px;
+            background: #1e293b; color: #fff; font-size: 13px;
+        }
+        #online-panel button {
+            width: 100%; padding: 10px; margin: 6px 0; border: none; border-radius: 8px;
+            background: #3b82f6; color: #fff; font-size: 13px; font-weight: 600; cursor: pointer;
+        }
+        #online-panel button.secondary { background: #475569; }
+        #status { margin-top: 10px; font-size: 12px; padding: 8px; background: rgba(255,255,255,0.06); border-radius: 8px; word-break: break-all; }
+        #status.ok { color: #4ade80; }
+        #status.err { color: #f87171; }
+        #room-code { font-family: ui-monospace, monospace; color: #fbbf24; font-size: 13px; word-break: break-all; margin: 6px 0; }
+
+        #help {
+            position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.75); color: #e2e8f0; padding: 10px 22px; border-radius: 12px;
+            font-size: 13px; text-align: center; pointer-events: none; z-index: 50; display: none;
+        }
+        .p1 { color: #60a5fa; font-weight: 700; }
+        .p2 { color: #f472b6; font-weight: 700; }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div id="mode-select">
+            <h2>🎮 2인 귀여운 구체</h2>
+            <div class="sub">이동이 자연스럽고 시점이 안정적인 최적화 버전</div>
+            <button class="local" id="btn-local">1. 한 컴퓨터 2인 플레이<br><small style="opacity:.85;font-weight:500">Split Screen · WASD + 방향키</small></button>
+            <button class="online" id="btn-online">2. 온라인 멀티플레이<br><small style="opacity:.85;font-weight:500">방 코드 · PeerJS</small></button>
+            <div class="desc">
+                Local : 왼쪽 P1 (WASD+Space) / 오른쪽 P2 (방향키+RightAlt)<br>
+                카메라 상대 이동 + 부드러운 추적 카메라
+            </div>
+        </div>
+
+        <div id="online-panel">
+            <h3>🌐 온라인</h3>
+            <div id="online-start">
+                <button id="btn-host">방장 되기</button>
+                <input type="text" id="join-code" placeholder="방 코드 입력">
+                <button id="btn-join" class="secondary">참가하기</button>
+            </div>
+            <div id="online-host" style="display:none">
+                <div>방 코드</div>
+                <div id="room-code">...</div>
+                <button id="btn-copy">코드 복사</button>
+                <button id="btn-leave" class="secondary">나가기</button>
+            </div>
+            <div id="online-client" style="display:none">
+                <div>연결된 방</div>
+                <div id="joined-code" style="color:#fbbf24;font-family:monospace;margin:6px 0"></div>
+                <button id="btn-leave2" class="secondary">나가기</button>
+            </div>
+            <div id="status">준비...</div>
+        </div>
+
+        <div id="label-p1">P1 · WASD + Space</div>
+        <div id="label-p2">P2 · ←↑↓→ + RightAlt</div>
+        <div id="divider"></div>
+        <div id="help">
+            <span class="p1">P1: WASD 이동 · Space 점프</span> &nbsp;|&nbsp;
+            <span class="p2">P2: 방향키 이동 · Right Alt 점프</span>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+    <script>
+    // ============================================================
+    // 최적화 버전 - 카메라 상대 이동 + 부드러운 추적
+    // 좌/우/앞/뒤가 카메라 기준으로 명확하게 동작
+    // ============================================================
+
+    let scene, renderer;
+    let cam1, cam2;
+    let player1, player2, remoteMesh = null;
+
+    const p1 = {
+        keys: { f:0, b:0, l:0, r:0 },
+        velY: 0, grounded: true,
+        yaw: 0, targetYaw: 0
+    };
+    const p2 = {
+        keys: { f:0, b:0, l:0, r:0 },
+        velY: 0, grounded: true,
+        yaw: 0, targetYaw: 0
+    };
+
+    const SPEED = 15;
+    const JUMP_FORCE = 14;
+    const GRAVITY = 32;
+    const CAM_DIST = 9.5;
+    const CAM_HEIGHT = 5.0;
+    const CAM_LERP = 9;
+    const ROT_LERP = 14;
+
+    let mode = null;
+    let isSplit = false;
+    let clock = new THREE.Clock();
+    let lastSend = 0;
+
+    let peer = null;
+    let connections = {};
+    let isHost = false;
+
+    function createCute(color) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(
+            new THREE.SphereGeometry(1.0, 32, 32),
+            new THREE.MeshLambertMaterial({ color })
+        );
+        body.position.y = 1.0;
+        body.castShadow = true;
+        g.add(body);
+
+        // 얼굴 - 앞면 = -Z
+        const whiteM = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        const pupilM = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const hlM = new THREE.MeshLambertMaterial({ color: 0xffffff });
+        const cheekM = new THREE.MeshLambertMaterial({ color: 0xff9aa2 });
+        const mouthM = new THREE.MeshLambertMaterial({ color: 0xef4444 });
+        const footM = new THREE.MeshLambertMaterial({ color: 0x3b82f6 });
+
+        // 흰자 (앞면 = +Z 로 변경 → 카메라 반대쪽을 바라봄)
+        const ew = new THREE.SphereGeometry(0.24, 16, 16);
+        const lw = new THREE.Mesh(ew, whiteM); lw.position.set(-0.30, 1.22, 0.78); g.add(lw);
+        const rw = new THREE.Mesh(ew, whiteM); rw.position.set( 0.30, 1.22, 0.78); g.add(rw);
+
+        // 눈동자
+        const ep = new THREE.SphereGeometry(0.12, 12, 12);
+        const lp = new THREE.Mesh(ep, pupilM); lp.position.set(-0.30, 1.22, 0.95); g.add(lp);
+        const rp = new THREE.Mesh(ep, pupilM); rp.position.set( 0.30, 1.22, 0.95); g.add(rp);
+
+        // 하이라이트
+        const eh = new THREE.SphereGeometry(0.05, 8, 8);
+        const lh = new THREE.Mesh(eh, hlM); lh.position.set(-0.25, 1.28, 1.02); g.add(lh);
+        const rh = new THREE.Mesh(eh, hlM); rh.position.set( 0.35, 1.28, 1.02); g.add(rh);
+
+        // 볼
+        const cg = new THREE.SphereGeometry(0.15, 10, 10);
+        const lc = new THREE.Mesh(cg, cheekM); lc.position.set(-0.62, 0.92, 0.48); g.add(lc);
+        const rc = new THREE.Mesh(cg, cheekM); rc.position.set( 0.62, 0.92, 0.48); g.add(rc);
+
+        // 입
+        const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), mouthM);
+        mouth.position.set(0, 0.75, 0.85);
+        mouth.scale.set(1.2, 0.5, 0.7);
+        g.add(mouth);
+
+        // 발
+        const fg = new THREE.SphereGeometry(0.30, 12, 12);
+        const lf = new THREE.Mesh(fg, footM); lf.position.set(-0.36, 0.18, 0.12); lf.scale.set(1,0.5,1.1); lf.castShadow=true; g.add(lf);
+        const rf = new THREE.Mesh(fg, footM); rf.position.set( 0.36, 0.18, 0.12); rf.scale.set(1,0.5,1.1); rf.castShadow=true; g.add(rf);
+
+        return g;
+    }
+
+    function init() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87ceeb);
+        scene.fog = new THREE.Fog(0x87ceeb, 50, 180);
+
+        cam1 = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+        cam2 = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.autoClear = false;
+        document.body.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+        const sun = new THREE.DirectionalLight(0xfff8e7, 1.1);
+        sun.position.set(25, 60, 20);
+        sun.castShadow = true;
+        sun.shadow.mapSize.set(1024, 1024);
+        sun.shadow.camera.left = sun.shadow.camera.bottom = -50;
+        sun.shadow.camera.right = sun.shadow.camera.top = 50;
+        scene.add(sun);
+
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(180, 180),
+            new THREE.MeshLambertMaterial({ color: 0x4ade80 })
+        );
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        const grid = new THREE.GridHelper(180, 45, 0x166534, 0x166534);
+        grid.position.y = 0.015;
+        grid.material.opacity = 0.28;
+        grid.material.transparent = true;
+        scene.add(grid);
+
+        scene.add(new THREE.Mesh(
+            new THREE.SphereGeometry(250, 20, 20),
+            new THREE.MeshBasicMaterial({ color: 0x87ceeb, side: THREE.BackSide })
+        ));
+
+        player1 = createCute(0x60a5fa);
+        player1.position.set(-5, 0, 0);
+        scene.add(player1);
+
+        player2 = createCute(0xf472b6);
+        player2.position.set(5, 0, 0);
+        scene.add(player2);
+
+        window.addEventListener('resize', onResize);
+        window.addEventListener('keydown', onKey);
+        window.addEventListener('keyup', onKey);
+
+        placeCamera(cam1, player1, p1, 1);
+        placeCamera(cam2, player2, p2, 1);
+
+        animate();
+    }
+
+    function onResize() {
+        const w = innerWidth, h = innerHeight;
+        renderer.setSize(w, h);
+        if (isSplit) {
+            cam1.aspect = cam2.aspect = (w * 0.5) / h;
+        } else {
+            cam1.aspect = w / h;
+        }
+        cam1.updateProjectionMatrix();
+        cam2.updateProjectionMatrix();
+    }
+
+    function onKey(e) {
+        const down = e.type === 'keydown';
+        const c = e.code;
+
+        // P1 - WASD
+        if (c === 'KeyW') p1.keys.f = down ? 1 : 0;
+        if (c === 'KeyS') p1.keys.b = down ? 1 : 0;
+        if (c === 'KeyA') p1.keys.l = down ? 1 : 0;
+        if (c === 'KeyD') p1.keys.r = down ? 1 : 0;
+        if (c === 'Space' && down && p1.grounded && mode) {
+            p1.velY = JUMP_FORCE;
+            p1.grounded = false;
+            e.preventDefault();
+        }
+
+        // P2 - Arrows + RightAlt (local only)
+        if (mode === 'local') {
+            if (c === 'ArrowUp')    p2.keys.f = down ? 1 : 0;
+            if (c === 'ArrowDown')  p2.keys.b = down ? 1 : 0;
+            if (c === 'ArrowLeft')  p2.keys.l = down ? 1 : 0;
+            if (c === 'ArrowRight') p2.keys.r = down ? 1 : 0;
+            if (c === 'AltRight' && down && p2.grounded) {
+                p2.velY = JUMP_FORCE;
+                p2.grounded = false;
+                e.preventDefault();
+            }
+        }
+    }
+
+    // ========== 멀미 최소화 버전 (1v1 PvP 친화) ==========
+    // - 뒤로 가기: 캐릭터 모델만 앞뒤 반전 (얼굴이 카메라 쪽을 봄)
+    // - 카메라 자체는 절대 급격히 돌지 않음 → 멀미 대폭 감소
+    // - A/D로 카메라 회전 (천천히) + 스트레이프
+    function updatePlayer(pl, state, cam, delta) {
+        // 입력
+        let ix = state.keys.l - state.keys.r; // A = 왼쪽
+        let iz = state.keys.f - state.keys.b; // W = 앞
+
+        // A/D로 카메라 천천히 회전 (멀미 적게)
+        const turnSpeed = 1.8; // rad/s
+        if (state.keys.l) state.yaw += turnSpeed * delta;
+        if (state.keys.r) state.yaw -= turnSpeed * delta;
+
+        // 정규화 입력 (이동용)
+        const len = Math.hypot(ix, iz);
+        let nix = 0, niz = 0;
+        if (len > 0) {
+            nix = ix / len;
+            niz = iz / len;
+        }
+
+        const sy = Math.sin(state.yaw);
+        const cy = Math.cos(state.yaw);
+
+        // 카메라 상대 이동
+        const moveX = ( nix * cy + niz * sy) * SPEED * delta;
+        const moveZ = (-nix * sy + niz * cy) * SPEED * delta;
+
+        pl.position.x += moveX;
+        pl.position.z += moveZ;
+
+        // ========== 캐릭터 바라보는 방향 ==========
+        // 뒤로 갈 때만 캐릭터를 180도 반전 (앞뒤 바꿈) → 얼굴을 카메라 쪽으로
+        // 카메라 yaw는 안 바뀜 → 화면이 안 돌아감 (멀미 방지)
+        if (len > 0.05) {
+            if (niz < -0.3) {
+                // 뒤로: 얼굴이 카메라 쪽 (날 봄)
+                pl.rotation.y = state.yaw + Math.PI;
+            } else {
+                // 앞/좌/우: 등 보임
+                pl.rotation.y = state.yaw;
+            }
+        }
+
+        // 점프/중력
+        if (!state.grounded || state.velY !== 0) {
+            state.velY -= GRAVITY * delta;
+            pl.position.y += state.velY * delta;
+            if (pl.position.y <= 0) {
+                pl.position.y = 0;
+                state.velY = 0;
+                state.grounded = true;
+            } else {
+                state.grounded = false;
+            }
+        }
+
+        placeCamera(cam, pl, state, delta);
+    }
+
+    function placeCamera(cam, pl, state, delta = 0.016) {
+        // face = +Z (앞) → 카메라는 뒤 = -Z 방향에 위치
+        // yaw=0 일 때 카메라 z = pl.z - CAM_DIST
+        const idealX = pl.position.x - Math.sin(state.yaw) * CAM_DIST;
+        const idealZ = pl.position.z - Math.cos(state.yaw) * CAM_DIST;
+        const idealY = pl.position.y + CAM_HEIGHT;
+
+        const t = 1 - Math.exp(-CAM_LERP * delta);
+        cam.position.x += (idealX - cam.position.x) * t;
+        cam.position.y += (idealY - cam.position.y) * t;
+        cam.position.z += (idealZ - cam.position.z) * t;
+
+        cam.lookAt(pl.position.x, pl.position.y + 1.15, pl.position.z);
+    }
+
+    function render() {
+        const w = innerWidth, h = innerHeight;
+        renderer.clear();
+
+        if (isSplit) {
+            renderer.setViewport(0, 0, w/2, h);
+            renderer.setScissor(0, 0, w/2, h);
+            renderer.setScissorTest(true);
+            cam1.aspect = (w/2)/h;
+            cam1.updateProjectionMatrix();
+            renderer.render(scene, cam1);
+
+            renderer.setViewport(w/2, 0, w/2, h);
+            renderer.setScissor(w/2, 0, w/2, h);
+            cam2.aspect = (w/2)/h;
+            cam2.updateProjectionMatrix();
+            renderer.render(scene, cam2);
+
+            renderer.setScissorTest(false);
+        } else {
+            renderer.setViewport(0, 0, w, h);
+            renderer.setScissorTest(false);
+            cam1.aspect = w/h;
+            cam1.updateProjectionMatrix();
+            renderer.render(scene, cam1);
+        }
+    }
+
+    function animate() {
+        requestAnimationFrame(animate);
+        if (!mode) return;
+
+        const delta = Math.min(clock.getDelta(), 0.033);
+
+        updatePlayer(player1, p1, cam1, delta);
+
+        if (mode === 'local') {
+            updatePlayer(player2, p2, cam2, delta);
+        }
+
+        if (mode === 'online' && peer && Object.keys(connections).length) {
+            if (performance.now() - lastSend > 33) {
+                broadcast();
+                lastSend = performance.now();
+            }
+        }
+
+        render();
+    }
+
+    function startLocal() {
+        mode = 'local';
+        isSplit = true;
+        document.getElementById('mode-select').style.display = 'none';
+        document.getElementById('divider').style.display = 'block';
+        document.getElementById('label-p1').style.display = 'block';
+        document.getElementById('label-p2').style.display = 'block';
+        document.getElementById('help').style.display = 'block';
+        document.getElementById('online-panel').style.display = 'none';
+
+        player1.position.set(-5, 0, 0); player1.rotation.y = 0;
+        player2.position.set(5, 0, 0);  player2.rotation.y = 0;
+        player2.visible = true;
+        p1.yaw = p1.targetYaw = 0;
+        p2.yaw = p2.targetYaw = 0;
+        placeCamera(cam1, player1, p1, 1);
+        placeCamera(cam2, player2, p2, 1);
+        onResize();
+    }
+
+    function startOnline() {
+        mode = 'online';
+        isSplit = false;
+        document.getElementById('mode-select').style.display = 'none';
+        document.getElementById('divider').style.display = 'none';
+        document.getElementById('label-p2').style.display = 'none';
+        document.getElementById('help').style.display = 'none';
+        document.getElementById('online-panel').style.display = 'block';
+        document.getElementById('label-p1').textContent = '나 · WASD + Space';
+        player2.visible = false;
+        onResize();
+    }
+
+    // PeerJS
+    function setStatus(msg, cls='') {
+        const el = document.getElementById('status');
+        el.textContent = msg; el.className = cls;
+    }
+    function createRemote() {
+        if (remoteMesh) return;
+        remoteMesh = createCute(0xf472b6);
+        remoteMesh.position.set(6, 0, 0);
+        scene.add(remoteMesh);
+    }
+    function removeRemote() {
+        if (remoteMesh) { scene.remove(remoteMesh); remoteMesh = null; }
+    }
+    function broadcast() {
+        const data = { type:'state', x:player1.position.x, y:player1.position.y, z:player1.position.z, rotY:player1.rotation.y };
+        for (const id in connections) if (connections[id].open) try{connections[id].send(data)}catch(e){}
+    }
+    function setupConn(conn) {
+        const id = conn.peer;
+        connections[id] = conn;
+        conn.on('open', () => {
+            setStatus('연결 성공!', 'ok');
+            createRemote();
+            conn.send({type:'hello'});
+            broadcast();
+        });
+        conn.on('data', d => {
+            if (d.type === 'state') {
+                if (!remoteMesh) createRemote();
+                remoteMesh.position.set(d.x, d.y, d.z);
+                remoteMesh.rotation.y = d.rotY;
+            } else if (d.type === 'hello') broadcast();
+        });
+        conn.on('close', () => { removeRemote(); delete connections[id]; setStatus('상대 종료', 'err'); });
+        conn.on('error', e => setStatus('오류: '+e.type, 'err'));
+    }
+    function startHost() {
+        if (peer) try{peer.destroy()}catch(e){}
+        setStatus('방 생성 중...');
+        peer = new Peer();
+        peer.on('open', id => {
+            document.getElementById('room-code').textContent = id;
+            document.getElementById('online-start').style.display = 'none';
+            document.getElementById('online-host').style.display = 'block';
+            setStatus('방 생성 완료! 코드 공유', 'ok');
+        });
+        peer.on('connection', setupConn);
+        peer.on('error', e => setStatus('오류: '+e.type, 'err'));
+    }
+    function joinRoom(code) {
+        code = (code||'').trim();
+        if (code.length < 5) { setStatus('코드 입력', 'err'); return; }
+        if (peer) try{peer.destroy()}catch(e){}
+        setStatus('연결 중...');
+        peer = new Peer();
+        peer.on('open', () => {
+            document.getElementById('joined-code').textContent = code;
+            document.getElementById('online-start').style.display = 'none';
+            document.getElementById('online-client').style.display = 'block';
+            setupConn(peer.connect(code, {reliable:true}));
+        });
+        peer.on('error', e => setStatus('실패: '+e.type, 'err'));
+    }
+    function leave() {
+        for (const id in connections) try{connections[id].close()}catch(e){}
+        connections = {};
+        removeRemote();
+        if (peer) try{peer.destroy()}catch(e){}
+        peer = null;
+        document.getElementById('online-start').style.display = 'block';
+        document.getElementById('online-host').style.display = 'none';
+        document.getElementById('online-client').style.display = 'none';
+        setStatus('나감');
+        document.getElementById('mode-select').style.display = 'block';
+        document.getElementById('online-panel').style.display = 'none';
+        mode = null;
+    }
+
+    document.getElementById('btn-local').onclick = startLocal;
+    document.getElementById('btn-online').onclick = startOnline;
+    document.getElementById('btn-host').onclick = startHost;
+    document.getElementById('btn-join').onclick = () => joinRoom(document.getElementById('join-code').value);
+    document.getElementById('btn-copy').onclick = () => {
+        navigator.clipboard.writeText(document.getElementById('room-code').textContent)
+            .then(() => setStatus('복사됨!', 'ok'));
+    };
+    document.getElementById('btn-leave').onclick = leave;
+    document.getElementById('btn-leave2').onclick = leave;
+    document.getElementById('join-code').onkeypress = e => { if (e.key === 'Enter') joinRoom(document.getElementById('join-code').value); };
+
+    init();
+    </script>
+</body>
+</html>
